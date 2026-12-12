@@ -166,16 +166,6 @@ Item {
             // with the row and nothing has to snap when the panel opens or retracts.
             y: 0
 
-            Rectangle {
-                anchors.fill: parent
-                radius: Theme.radius
-                // Its own opaque plate: the pill behind is Theme.surface at uiOpacity, so
-                // painting the same translucent colour again double-blends into a darker
-                // patch. The raised plate puts the component on the bar's one plate language.
-                color: Theme.surface
-                visible: topRow.chromeVisible || controlCard.shown
-            }
-
             Row {
                 id: centerRow
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -239,7 +229,7 @@ Item {
                     width: implicitWidth
                     height: Theme.barCellHeight
                     icon: Icons.arch
-                    pixelSize: Theme.fontSize + 1
+                    pixelSize: Theme.fontSizeLarge
                     // The row is hidden while the panel is open, so this highlight only shows
                     // for a frame at close; kept so the toggle reflects the state.
                     toggle: true
@@ -329,7 +319,7 @@ Item {
                     width: implicitWidth
                     height: Theme.barCellHeight
                     icon: Icons.search
-                    pixelSize: Theme.fontSize + 3
+                    pixelSize: Theme.fontSizeLarge
                     hoverFg: Theme.accent
                     tooltipText: "Search apps · <b>SUPER</b>"
                     onClicked: {
@@ -350,7 +340,7 @@ Item {
                     width: implicitWidth
                     height: Theme.barCellHeight
                     icon: Icons.image
-                    pixelSize: Theme.fontSize + 1
+                    pixelSize: Theme.fontSizeLarge
                     toggle: true
                     checked: BarState.stateFor(root.monitorName) === "wallpaper"
                     tooltipText: "Wallpapers · <b>SUPER+W</b>"
