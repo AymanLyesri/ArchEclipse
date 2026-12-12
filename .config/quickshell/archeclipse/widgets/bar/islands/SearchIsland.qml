@@ -30,14 +30,14 @@ Column {
         }
     }
 
-    // Search input well: same translucent recess as the results panel, so input and
-    // body read as one sunken field over the pill plate.
+    // Search input well: raised sub-plate over the pill plate (genuine
+    // sub-plate, F19 mechanism), so input separates by depth alone.
     Rectangle {
         id: searchInput
         width: parent.width
         height: 36
         radius: Theme.radius
-        color: Theme.rgba(Theme.bg, 0.35)
+        color: Theme.surfaceRaised
 
         // Magnifier glyph: fgDim at rest, accent once a query is live.
         Text {
