@@ -51,7 +51,7 @@ Rectangle {
             visible: root.hasData
             anchors.verticalCenter: parent.verticalCenter
             text: Weather.icon(root.cur.weather_code)
-            color: root.weatherInk
+            color: Theme.fg
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSize + 1
         }
