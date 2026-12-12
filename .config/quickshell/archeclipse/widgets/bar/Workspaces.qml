@@ -437,7 +437,7 @@ Item {
                         Text {
                             anchors.centerIn: parent
                             text: slot.iconText
-                            color: slot.alerting ? Theme.accent : slot.focused ? Theme.fg : slot.occupied ? Theme.fg : Theme.muted
+                            color: slot.alerting ? Theme.accent : slot.focused ? Theme.accent : slot.occupied ? Theme.fg : Theme.muted
                             opacity: slot.revealT * (slot.alerting ? (root.blinkPhase ? 1.0 : 0.15) : root.showIcons ? root.revealOpacity(slot.ring) : root.idleOpacity)
                             font.family: Theme.fontFamily
                             font.pixelSize: root.iconSize
