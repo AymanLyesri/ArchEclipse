@@ -102,7 +102,8 @@ Rectangle {
     implicitWidth: root.hasPlayable ? contentRow.implicitWidth + Theme.islandPad * 2 : 0
     width: implicitWidth
     radius: Theme.radius
-    color: Theme.mix(Theme.rgba(root.playerAccent, Settings.uiOpacity), Theme.surface, 0.75)
+    // mix() drops alpha to 1; re-alpha to uiOpacity
+    color: Theme.rgba(Theme.mix(Theme.rgba(root.playerAccent, Settings.uiOpacity), Theme.surface, 0.75), Settings.uiOpacity)
 
     Behavior on color {
         ColorAnimation {

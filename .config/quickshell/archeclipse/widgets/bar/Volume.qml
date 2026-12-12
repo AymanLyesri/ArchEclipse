@@ -75,7 +75,7 @@ Rectangle {
                     text: VolumeWatcher.volumeIcon
                     color: Theme.fg
                     font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontSize + 1
+                    font.pixelSize: Theme.fontSizeLarge
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter

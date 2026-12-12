@@ -149,7 +149,7 @@ Rectangle {
             }
             color: root.pct < 0.15 ? Theme.danger : Theme.fg
             font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSize + 1
+            font.pixelSize: Theme.fontSizeLarge
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
