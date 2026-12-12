@@ -19,7 +19,7 @@ Item {
     property bool expanded: false
     // bottom-oriented bars grow upward instead of off-screen
     readonly property bool growUp: !Settings.barOrientation
-    readonly property real extraGap: Theme.spacing / 2
+    readonly property real extraGap: Theme.spaceXs
     property real extraT: root.expanded ? 1 : 0
     Behavior on extraT {
         Anim {}

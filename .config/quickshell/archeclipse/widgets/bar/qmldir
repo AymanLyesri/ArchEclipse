@@ -1,6 +1,5 @@
 module qs.widgets.bar
 
-Bandwidth 1.0 Bandwidth.qml
 Bar 1.0 Bar.qml
 Battery 1.0 Battery.qml
 Brightness 1.0 Brightness.qml

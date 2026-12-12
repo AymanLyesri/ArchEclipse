@@ -17,7 +17,7 @@ Rectangle {
     // band beside the launcher island, and the title's elide cap lifts
     property bool expanded: false
     readonly property bool growUp: !Settings.barOrientation
-    readonly property real extraGap: Theme.spacing / 2
+    readonly property real extraGap: Theme.spaceXs
     readonly property string expandedArtist: (root.firstPlayable?.trackArtist ?? "").trim()
 
     // Same player the media card shows: PlayerFocus keeps the last played one in front when
@@ -146,7 +146,7 @@ Rectangle {
             text: root.isPlaying ? Icons.pause : Icons.play
             color: root.isPlaying ? Theme.accent : Theme.muted
             font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSize - 2
+            font.pixelSize: Theme.fontSizeCaption
         }
 
         Text {
@@ -178,7 +178,7 @@ Rectangle {
         text: root.expandedArtist
         color: Theme.muted
         font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontSize - 2
+        font.pixelSize: Theme.fontSizeCaption
     }
 
     AppTooltip {

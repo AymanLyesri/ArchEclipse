@@ -85,8 +85,8 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.brightnessIcon
                         color: Theme.fg
-                        font.family: "JetBrainsMono NFP"
-                        font.pixelSize: Theme.fs(1.5)
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.typeTitle
                     }
                     Text {
                         id: brightTitle
@@ -94,7 +94,7 @@ Item {
                         text: "Brightness"
                         color: Theme.muted
                         font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSize - 1
+                        font.pixelSize: Theme.fontSizeSmall
                     }
                     AppSlider {
                         id: brightSlider
@@ -118,7 +118,7 @@ Item {
                         text: Math.round(Brightness.screenFor(root.monitorName) * 100) + "%"
                         color: Theme.accent
                         font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSize - 2
+                        font.pixelSize: Theme.fontSizeCaption
                     }
                 }
             }

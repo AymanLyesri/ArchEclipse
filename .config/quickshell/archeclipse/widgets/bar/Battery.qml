@@ -83,7 +83,7 @@ Rectangle {
         x: 0
         y: parent.height + 6
         width: 176
-        padding: 8
+        padding: Theme.pad
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         background: Rectangle {
             color: Theme.surface
@@ -99,7 +99,7 @@ Rectangle {
                     width: parent.width
                     height: 30
                     radius: Theme.radius
-                    color: ma.containsMouse ? Theme.surfaceOverlay : "transparent"
+                    color: ma.containsMouse ? Theme.surfaceHover : "transparent"
                     Text {
                         anchors.left: parent.left
                         anchors.leftMargin: 10

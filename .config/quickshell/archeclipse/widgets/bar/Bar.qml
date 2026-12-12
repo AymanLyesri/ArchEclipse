@@ -347,7 +347,7 @@ PanelWindow {
                     // Per-state inset: default 4, islands islandPad (8). The DefaultBar states
                     // keep 4, else effPad 4->8 makes the bar visibly grow when one opens.
                     property bool showsDefault: stack.current === "default" || stack.current === "volume" || stack.current === "brightness" || stack.current === "player" || stack.current === "recording" || stack.current === "network" || stack.current === "control"
-                    property int effPad: stack.showsDefault ? 4 : Theme.islandPad
+                    property int effPad: stack.showsDefault ? Theme.barMargin : Theme.islandPad
                     // Docked to the bar edge, never centered (centering drifts while the height
                     // glides); the edge margin is effPad so the surround matches the sizing exactly.
                     // Plain y, no vertical anchors — same live-flip kill as pillClip's comment.
@@ -640,7 +640,7 @@ PanelWindow {
                     // Outer (screen-side) flare shares the sidebar rail
                     // background so it reads as the rail's extension.
                     leftFlare: true
-                    leftFlareColor: Theme.surfaceRaised
+                    leftFlareColor: Theme.surface
                     x: 0
                     y: Settings.barOrientation ? 0 : leftClip.height - leftPanelPill.height
                 }
@@ -724,7 +724,7 @@ PanelWindow {
                     // Outer (screen-side) flare shares the sidebar rail
                     // background so it reads as the rail's extension.
                     rightFlare: true
-                    rightFlareColor: Theme.surfaceRaised
+                    rightFlareColor: Theme.surface
                     x: 0
                     y: Settings.barOrientation ? 0 : rightClip.height - rightPanelPill.height
                 }

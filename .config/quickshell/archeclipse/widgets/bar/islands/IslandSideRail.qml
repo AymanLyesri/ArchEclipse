@@ -3,11 +3,10 @@ import qs.theme
 import qs.widgets.shared
 
 // Shared rail of full-bleed icon cells for the left island tabs (toggle highlight, Donations
-// nudge, tooltips); `dragEnabled` is reserved — RightIsland keeps its custom reorder rail.
+// nudge, tooltips).
 Rectangle {
     id: root
     property var model: []
-    property bool dragEnabled: false
     property int currentIndex: 0
     property string highlightedName: ""
     signal selected(int index)
@@ -39,7 +38,7 @@ Rectangle {
                     anchors.fill: parent
                     icon: modelData.icon !== undefined ? modelData.icon : ""
                     cornerRadius: Theme.radius
-                    pixelSize: Theme.fontSize + 2
+                    pixelSize: Theme.fontSizeLarge
                     toggle: true
                     checked: index === root.currentIndex
                     outlined: modelData.name === root.highlightedName
@@ -47,7 +46,7 @@ Rectangle {
                     // Selected cells sit on the raised plane, not on an accent outline.
                     // Donations special red color to nudge users toward
                     // the support widget (preserved from LeftIsland).
-                    borderColor: modelData.name === "Donations" ? "#f96854" : Theme.accent
+                    borderColor: modelData.name === "Donations" ? Theme.danger : Theme.accent
                     tooltipText: modelData.name === "Donations" ? "Click to open Donations\n<b>＼(o￣∇￣)／</b> — Support the project" : "Click to open " + (modelData.label !== undefined ? modelData.label : modelData.name)
                     onClicked: root.selected(index)
                 }

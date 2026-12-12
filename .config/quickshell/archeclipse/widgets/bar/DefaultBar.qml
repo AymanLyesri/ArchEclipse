@@ -15,7 +15,7 @@ Item {
     // above it on a bottom bar, so its wave climbs off the screen edge instead of through
     // the pill. Placement lives here (not a Column) because the order flips with the bar.
     readonly property bool topBar: Settings.barOrientation
-    readonly property real barSpacing: Theme.spacing / 2
+    readonly property real barSpacing: Theme.spaceXs
     implicitWidth: topRow.implicitWidth
     implicitHeight: topRow.height + root.barSpacing + workspaces.implicitHeight
     property string monitorName: ""
@@ -197,7 +197,7 @@ Item {
                     height: parent.height
                     Row {
                         id: bandwidthRow
-                        spacing: Theme.spacing / 2
+                        spacing: Theme.spaceXs
                         anchors.centerIn: parent
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
@@ -211,7 +211,7 @@ Item {
                             text: Icons.arrowUp
                             color: Theme.muted
                             font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSize - 2
+                            font.pixelSize: Theme.fontSizeCaption
                         }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
@@ -225,7 +225,7 @@ Item {
                             text: Icons.arrowDown
                             color: Theme.muted
                             font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSize - 2
+                            font.pixelSize: Theme.fontSizeCaption
                         }
                     }
                 }

@@ -178,7 +178,7 @@ Item {
 
                         visible: false
                         showTooltip: false
-                        pixelSize: Theme.fontSize + 2
+                        pixelSize: Theme.fontSizeLarge
                     }
 
                     Repeater {
@@ -217,7 +217,7 @@ Item {
                                 anchors.fill: parent
                                 icon: (cellBtn.hovered || selectorItem.dragging) ? Icons.move : modelData.icon
                                 // Same glyph scale as IslandSideRail: mirrored rails must share height.
-                                pixelSize: Theme.fontSize + 2
+                                pixelSize: Theme.fontSizeLarge
                                 toggle: true
                                 checked: modelData.enabled
                                 outlined: BarState.tourHighlightMonitor === (root.monitorName || Registry.monitorName) && BarState.tourHighlightTab === modelData.name

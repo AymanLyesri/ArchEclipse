@@ -10,7 +10,6 @@ Rectangle {
     id: root
 
     property string monitorName: ""
-    property real widthRequest: 0
 
     // Side-pill shell matches the main pill's translucent Theme.surface plate.
     height: Theme.sidePillHeight
@@ -94,7 +93,7 @@ Rectangle {
         Text {
             id: netIcon
             text: root.icon
-            font.family: "JetBrainsMono NFP"
+            font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSize
             color: root.connected ? Theme.accent : Theme.muted
             verticalAlignment: Text.AlignVCenter
@@ -114,7 +113,7 @@ Rectangle {
             visible: root.signal > 0
             text: root.signal + "%"
             font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSize - 2
+            font.pixelSize: Theme.fontSizeCaption
             color: Theme.muted
             verticalAlignment: Text.AlignVCenter
         }

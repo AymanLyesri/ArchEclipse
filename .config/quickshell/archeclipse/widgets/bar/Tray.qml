@@ -455,13 +455,13 @@ Row {
             parent: root
             y: overflow.height + 6
             x: overflow.x - overflowPopup.implicitWidth / 2 + overflow.width / 2
-            padding: 6
+            padding: Theme.pad
             closePolicy: Popup.CloseOnPressOutside
             background: Rectangle {
                 color: Theme.surface
                 radius: Theme.radius
                 border.color: root.dropZone === "popup" ? Theme.accent : Theme.border
-                border.width: root.dropZone === "popup" ? 2 : 1
+                border.width: root.dropZone === "popup" ? 2 : 0
             }
 
             onOpened: {

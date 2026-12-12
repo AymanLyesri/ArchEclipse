@@ -17,7 +17,7 @@ Item {
 
     property int count: 10
     property real barHeight: 2
-    property real iconSize: 11
+    property real iconSize: Theme.fontSizeSmall
     property real btnSpacing: 0
     // Horizontal inset of the strip Row so the end buttons don't flush against
     // the pill's straight edges.
@@ -437,7 +437,7 @@ Item {
                         Text {
                             anchors.centerIn: parent
                             text: slot.iconText
-                            color: slot.alerting ? Theme.accent : slot.focused ? Theme.accent : slot.occupied ? Theme.fg : Theme.muted
+                            color: slot.alerting ? Theme.accent : slot.focused ? Theme.fg : slot.occupied ? Theme.fg : Theme.muted
                             opacity: slot.revealT * (slot.alerting ? (root.blinkPhase ? 1.0 : 0.15) : root.showIcons ? root.revealOpacity(slot.ring) : root.idleOpacity)
                             font.family: Theme.fontFamily
                             font.pixelSize: root.iconSize
@@ -613,14 +613,11 @@ Item {
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: root.topBar ? specialIcon.height + root.iconSpacing : 0
                         width: specialSlot.width
-                        // Slightly taller bar + accent border so it pops
-                        // against the grey normal slots.
+                        // Slightly taller bar so it pops against the grey normal slots.
                         height: root.barHeight
                         radius: (root.barHeight + 1) / 2
                         color: Theme.accent
                         opacity: root.showIcons ? root.revealOpacity(specialSlot.ring) : root.idleOpacity
-                        border.color: Theme.accent
-                        border.width: root.specialOpen ? 1 : 0
 
                         Behavior on opacity {
                             NumberAnimation {

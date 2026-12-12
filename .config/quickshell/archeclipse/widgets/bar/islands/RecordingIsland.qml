@@ -23,7 +23,7 @@ Item {
     property bool expanded: false
     // bottom-oriented bars grow upward instead of off-screen
     readonly property bool growUp: !Settings.barOrientation
-    readonly property real extraGap: Theme.spacing / 2
+    readonly property real extraGap: Theme.spaceXs
     // rows exist whenever expanded (any live state except starting): idle
     // shows the two mode rows, an active recording shows one Stop row
     readonly property int expandedRowCount: root.expanded && !root.starting ? (root.recording ? 1 : 2) : 0
@@ -151,7 +151,7 @@ Item {
                         width: 8
                         height: 8
                         radius: width / 2
-                        color: Theme.danger
+                        color: Theme.muted
                     }
 
                     ModeButton {

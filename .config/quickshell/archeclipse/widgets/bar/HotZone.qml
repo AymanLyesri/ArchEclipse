@@ -25,9 +25,7 @@ Rectangle {
 
     width: size
     height: parent.height
-    color: preview ? Qt.alpha(Theme.danger, 0.4) : "transparent"
-
-    property bool preview: false
+    color: "transparent"
 
     // Dwell before hover opens: both strips sit at the bar ends, so a cursor crossing used to
     // swap islands instantly. Clicks stay immediate; Settings.revealInPressure 0 = instant.
@@ -43,7 +41,7 @@ Rectangle {
         }
     }
 
-    // Also track hover on the zone itself for preview mode (debug)
+    // Also track hover on the zone itself
     MouseArea {
         anchors.fill: parent
         hoverEnabled: root.enabledHotZone
