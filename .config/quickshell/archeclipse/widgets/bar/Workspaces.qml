@@ -370,7 +370,8 @@ Item {
             Behavior on reveal {
                 NumberAnimation {
                     duration: 250
-                    easing.type: Easing.OutCubic
+                    easing.type: Easing.OutBack
+                    easing.overshoot: 1.70158
                 }
             }
             readonly property real revealT: root.revealProgress(slot.reveal, slot.targetH)
@@ -383,7 +384,7 @@ Item {
             Item {
                 id: revealBox
                 width: slot.width
-                height: slot.reveal
+                height: Math.max(0, slot.reveal)
                 anchors.top: root.topBar ? parent.top : undefined
                 anchors.bottom: root.topBar ? undefined : parent.bottom
                 clip: true
@@ -481,7 +482,7 @@ Item {
                 anchors.bottom: root.topBar ? undefined : parent.bottom
                 anchors.left: parent.left
                 width: slot.width
-                height: slot.reveal
+                height: Math.max(0, slot.reveal)
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: Hyprland.dispatch(`hl.dsp.focus({workspace=${slot.wid}})`)
@@ -545,7 +546,8 @@ Item {
             Behavior on reveal {
                 NumberAnimation {
                     duration: 250
-                    easing.type: Easing.OutCubic
+                    easing.type: Easing.OutBack
+                    easing.overshoot: 1.70158
                 }
             }
             readonly property real revealT: root.revealProgress(specialSlot.reveal, specialSlot.targetH)
@@ -553,7 +555,7 @@ Item {
             Item {
                 id: specialRevealBox
                 width: specialSlot.width
-                height: specialSlot.reveal
+                height: Math.max(0, specialSlot.reveal)
                 anchors.top: root.topBar ? parent.top : undefined
                 anchors.bottom: root.topBar ? undefined : parent.bottom
                 clip: true
@@ -640,7 +642,7 @@ Item {
                 anchors.bottom: root.topBar ? undefined : parent.bottom
                 anchors.left: parent.left
                 width: specialSlot.width
-                height: specialSlot.reveal
+                height: Math.max(0, specialSlot.reveal)
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: Hyprland.dispatch("hl.dsp.workspace.toggle_special()")
