@@ -457,6 +457,21 @@ Item {
             }
             const lineY = h => root.topBar ? h - root.barHeight / 2 : height - h + root.barHeight / 2;
             const fillY = h => root.topBar ? h : height - h;
+            // Monotone Hermite: zero end tangents keep joins flat; sign change zeroes peak.
+            const dx = [], d = [], m = [];
+            let minR = slots[0].reveal, maxR = minR;
+            for (let i = 0; i < slots.length; i++) {
+                minR = Math.min(minR, slots[i].reveal);
+                maxR = Math.max(maxR, slots[i].reveal);
+                if (i < slots.length - 1) {
+                    dx[i] = Math.max(1, slots[i + 1].center - slots[i].center);
+                    d[i] = (slots[i + 1].reveal - slots[i].reveal) / dx[i];
+                }
+            }
+            m[0] = 0;
+            m[10] = 0;
+            for (let i = 1; i < 10; i++)
+                m[i] = d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]);
             const yAt = x => {
                 if (x <= slots[0].center)
                     return lineY(slots[0].reveal);
@@ -464,10 +479,11 @@ Item {
                     return lineY(slots[10].reveal);
                 for (let i = 1; i < slots.length; i++) {
                     if (x <= slots[i].center) {
-                        const a = slots[i - 1];
-                        const b = slots[i];
-                        const t = (x - a.center) / Math.max(1, b.center - a.center);
-                        return lineY(a.reveal) + (lineY(b.reveal) - lineY(a.reveal)) * t;
+                        const h = dx[i - 1];
+                        const t = (x - slots[i - 1].center) / h;
+                        const t2 = t * t, t3 = t2 * t;
+                        const rv = (2 * t3 - 3 * t2 + 1) * slots[i - 1].reveal + (t3 - 2 * t2 + t) * h * m[i - 1] + (-2 * t3 + 3 * t2) * slots[i].reveal + (t3 - t2) * h * m[i];
+                        return lineY(Math.max(minR, Math.min(maxR, rv)));
                     }
                 }
                 return lineY(slots[10].reveal);
@@ -514,9 +530,24 @@ Item {
                 ctx.clip();
                 ctx.beginPath();
                 ctx.moveTo(s.start, yAt(s.start));
-                for (const c of slots) {
-                    if (c.center > s.start && c.center < s.end)
-                        ctx.lineTo(c.center, lineY(c.reveal));
+                let lx = Math.ceil((s.start + 1e-6) / 2) * 2;
+                let ci = 0;
+                while (ci < slots.length && slots[ci].center <= s.start + 1e-6)
+                    ci++;
+                let lastX = s.start;
+                while (lx < s.end - 1e-6 || (ci < slots.length && slots[ci].center < s.end - 1e-6)) {
+                    const cx = ci < slots.length ? slots[ci].center : Infinity;
+                    const nx = Math.min(lx, cx);
+                    const advL = lx <= cx + 1e-6;
+                    const advC = cx <= lx + 1e-6;
+                    if (advL)
+                        lx += 2;
+                    if (advC)
+                        ci++;
+                    if (nx > lastX + 1e-6) {
+                        ctx.lineTo(nx, yAt(nx));
+                        lastX = nx;
+                    }
                 }
                 ctx.lineTo(s.end, yAt(s.end));
                 ctx.stroke();
