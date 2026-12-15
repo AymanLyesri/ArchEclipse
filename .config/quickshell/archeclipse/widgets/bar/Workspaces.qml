@@ -163,10 +163,17 @@ Item {
     function revealProgress(reveal, target) {
         return Math.max(0, Math.min(1, (reveal - root.hitHeight) / Math.max(1, target - root.hitHeight)));
     }
+    function liftShape(x) {
+        const c = Math.max(0, Math.min(1, x));
+        return c * c * (3 - 2 * c) * root.waveBounce;
+    }
     // Shared wave phase: 0 at the centre's feet, 1 once the front has passed.
     function waveLift(d) {
-        const x = Math.max(0, Math.min(1, (root.waveT * (root.count + 2) - d) / 2));
-        return x * x * (3 - 2 * x) * root.waveBounce;
+        return root.liftShape((root.waveT * (root.count + 2) - d) / 2);
+    }
+    // Alert rides the same spatial shape as a centred wave slot.
+    function alertFactor(alerting, t) {
+        return alerting ? root.liftShape(t * (root.count + 2) / 2) : 0;
     }
 
     // Buttons idle at 50%; on reveal the focused one is 100% and each ring out loses half
@@ -182,6 +189,13 @@ Item {
     property bool _countsInit: false
     property var blinking: ({})
     property bool blinkPhase: true
+    // Per-wid animated alert phase for the Canvas; delegates own the Behavior.
+    property var alertProg: ({})
+    property int alertRev: 0
+    function publishAlert(wid, t) {
+        root.alertProg[wid] = t;
+        root.alertRev++;
+    }
     readonly property var clientCounts: {
         Hyprland.toplevels.values;
         const m = {};
@@ -206,6 +220,7 @@ Item {
         const prev = root._counts;
         const nb = Object.assign({}, root.blinking);
         let touch = false;
+        let armed = false;
         for (let i = 1; i <= root.count; i++) {
             const o = prev[i] ?? 0, n = cur[i] ?? 0;
             if (n > o && i !== root.focusedId) {
@@ -213,6 +228,7 @@ Item {
                 // alone — no strip-wide reveal, no conflict with a running wave.
                 nb[i] = 6;
                 touch = true;
+                armed = true;
             } else if (i === root.focusedId && nb[i] !== undefined) {
                 delete nb[i];
                 touch = true;
@@ -221,6 +237,9 @@ Item {
         root._counts = Object.assign({}, cur);
         if (touch)
             root.blinking = nb;
+        // Expanded strip is already at full reveal; only its blink shows.
+        if (armed && !root.showIcons)
+            root.kickBounce();
     }
     Timer {
         id: blinkTimer
@@ -347,18 +366,30 @@ Item {
         Hyprland.workspaces.values;
         return Hyprland.toplevels.values.filter(t => t.monitor?.name === root.monitorName && ((t.workspace?.name ?? "") + "").startsWith("special"));
     }
-    readonly property var specialWs: {
-        Hyprland.workspaces.values;
-        const found = Hyprland.workspaces.values.find(w => w.monitor?.name === root.monitorName && ((w.name ?? "") + "").startsWith("special"));
-        return found ?? null;
-    }
     readonly property bool specialOccupied: root.specialTops.length > 0
-    readonly property bool specialActive: root.specialWs?.active ?? false
-    // "Opened" = visible on this monitor; the fallbacks stay monitor-scoped while
-    // the special workspace object is absent.
     readonly property bool specialFocusedHere: ((root.localWorkspace?.name ?? "") + "").startsWith("special")
-    readonly property bool specialHasFocus: Hyprland.activeToplevel?.monitor?.name === root.monitorName && ((Hyprland.activeToplevel?.workspace?.name ?? "") + "").startsWith("special")
-    readonly property bool specialOpen: root.specialActive || root.specialFocusedHere || root.specialHasFocus
+    // Quickshell 0.3.2 ignores Hyprland's activespecial event and leaves
+    // activeToplevel stale, so track special visibility from the raw event instead.
+    property bool _specialSeen: false
+    property bool _specialOn: false
+    readonly property bool _specialSeed: {
+        const sp = root.localMonitor?.lastIpcObject?.specialWorkspace;
+        return ((sp?.name ?? "") + "").startsWith("special");
+    }
+    readonly property bool specialOpen: root._specialSeen ? root._specialOn : root._specialSeed
+    Connections {
+        target: Hyprland
+        function onRawEvent(event) {
+            if (event.name !== "activespecial")
+                return;
+            const data = event.data ?? "";
+            const cut = data.lastIndexOf(",");
+            if (cut < 0 || data.slice(cut + 1) !== root.monitorName)
+                return;
+            root._specialSeen = true;
+            root._specialOn = cut > 0;
+        }
+    }
     onSpecialOpenChanged: {
         // Special toggling never peeks the wave; the tab hangs on its own. On
         // close, grab the one-flight hold so the fold plays under the clip.
@@ -383,6 +414,22 @@ Item {
                 return d ? d.occupied : false;
             }
             readonly property bool alerting: root.blinking[slot.wid] !== undefined
+            // Per-slot alert phase: same spatial rise and bounce as the wave.
+            property real alertT: 0
+            Behavior on alertT {
+                id: alertBehavior
+                Anim {}
+            }
+            onAlertingChanged: {
+                if (slot.alerting) {
+                    slot.alertT = 1;
+                } else {
+                    alertBehavior.enabled = false;
+                    slot.alertT = 0;
+                    alertBehavior.enabled = true;
+                }
+            }
+            onAlertTChanged: root.publishAlert(slot.wid, slot.alertT)
             readonly property string iconText: {
                 const d = root.wsData[wid - 1];
                 return d ? d.icon : WorkspaceIcons.emptyIcon;
@@ -392,7 +439,7 @@ Item {
             readonly property real dist: Math.abs(root.slotIndex(slot.wid) - root.waveCenter)
             readonly property real ringD: Math.min(root.maxRings, slot.dist)
             readonly property real targetH: root.expandedHeight - root.waveStep * slot.ringD
-            readonly property real reveal: root.hitHeight + (slot.targetH - root.hitHeight) * (slot.alerting ? 1 : root.waveLift(slot.dist))
+            readonly property real reveal: root.hitHeight + (slot.targetH - root.hitHeight) * Math.max(root.waveLift(slot.dist), root.alertFactor(slot.alerting, slot.alertT))
             readonly property real revealT: root.revealProgress(slot.reveal, slot.targetH)
 
             width: strip.normalW
@@ -469,7 +516,7 @@ Item {
         height: root.waveExtent
         z: 0
         property color fill: Theme.surface
-        property var paintInputs: [root.waveT, root.waveCenter, root.specialT, root.waveBounce, root.blinkPhase, root.focusedId, root.blinking, root.wsData, strip.normalW, strip.specialW, root.btnSpacing, root.barHeight, root.expandedHeight, root.hitHeight, root.pillFlush, root.topBar, root.count, root.waveStep, root.maxRings, root.idleOpacity, Theme.accent, Theme.fg, Theme.muted, Theme.radius, Theme.surface]
+        property var paintInputs: [root.waveT, root.waveCenter, root.specialT, root.waveBounce, root.alertRev, root.blinkPhase, root.focusedId, root.blinking, root.wsData, strip.normalW, strip.specialW, root.btnSpacing, root.barHeight, root.expandedHeight, root.hitHeight, root.pillFlush, root.topBar, root.count, root.waveStep, root.maxRings, root.idleOpacity, Theme.accent, Theme.fg, Theme.muted, Theme.radius, Theme.surface]
         onFillChanged: requestPaint()
         onPaintInputsChanged: requestPaint()
         onWidthChanged: requestPaint()
@@ -498,7 +545,8 @@ Item {
                     const alerting = root.blinking[wid] !== undefined;
                     const entry = root.wsData ? root.wsData[wid - 1] : null;
                     const occupied = entry ? entry.occupied : false;
-                    revealH = root.hitHeight + (targetH - root.hitHeight) * (alerting ? 1 : root.waveLift(d));
+                    const alertLift = root.alertFactor(alerting, root.alertProg[wid] ?? 0);
+                    revealH = root.hitHeight + (targetH - root.hitHeight) * Math.max(root.waveLift(d), alertLift);
                     color = alerting || root.focusedId === wid ? Theme.accent : occupied ? Theme.fg : Theme.muted;
                     if (alerting)
                         alpha = root.blinkPhase ? 1.0 : 0.15;
