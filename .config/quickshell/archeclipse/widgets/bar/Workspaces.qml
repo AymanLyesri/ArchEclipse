@@ -29,7 +29,6 @@ Item {
     // Each ring out adds `waveStep` from a floor fitting icon + bar; `maxRings` caps the ramp.
     property real headroom: 0
     property real waveStep: 4
-    property real waveDelay: 50
     property int maxRings: 4
     property int peekDuration: 1000
     // Width of the special slot relative to a normal one.
@@ -38,34 +37,6 @@ Item {
     // backgrounds must paint only below it or they double-blend darker.
     property real pillOuterPad: 4
     readonly property real pillFlush: root.hitHeight + root.pillOuterPad
-
-    // Hang-tab fill: flush against the pill, rounded at the far end. A top bar's tab
-    // grows downward, a bottom bar's upward — the round corners always point away.
-    function paintHangTab(ctx, w, h, fill) {
-        if (w <= 0 || h <= 0)
-            return;
-        const r = Math.min(Theme.radius, w / 2, h / 2);
-        ctx.reset();
-        ctx.fillStyle = fill;
-        ctx.beginPath();
-        if (root.topBar) {
-            ctx.moveTo(0, 0);
-            ctx.lineTo(w, 0);
-            ctx.lineTo(w, h - r);
-            ctx.arc(w - r, h - r, r, 0, Math.PI / 2, false);
-            ctx.lineTo(r, h);
-            ctx.arc(r, h - r, r, Math.PI / 2, Math.PI, false);
-        } else {
-            ctx.moveTo(0, h);
-            ctx.lineTo(w, h);
-            ctx.lineTo(w, r);
-            ctx.arc(w - r, r, r, 0, -Math.PI / 2, true);
-            ctx.lineTo(r, 0);
-            ctx.arc(r, r, r, -Math.PI / 2, -Math.PI, true);
-        }
-        ctx.closePath();
-        ctx.fill();
-    }
 
     // --- derived wave geometry ---
     // Normal slots map 1-5 → 0-4, the narrow special takes 5, 6-10 follow as 6-10.
@@ -100,6 +71,31 @@ Item {
     property bool _ready: false
     // True while icons are revealed.
     readonly property bool showIcons: root.expanded || root.hoverPeek
+    // Shared wave phase: one animated value each drives every slot together.
+    property real waveT: root.showIcons ? 1 : 0
+    Behavior on waveT {
+        NumberAnimation {
+            duration: Theme.anim.defaultSpatial
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Theme.anim.expressiveDefaultSpatial
+        }
+    }
+    property real waveCenter: root.focusIndex
+    Behavior on waveCenter {
+        NumberAnimation {
+            duration: Theme.anim.defaultSpatial
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Theme.anim.expressiveDefaultSpatial
+        }
+    }
+    property real specialT: root.specialOpen ? 1 : 0
+    Behavior on specialT {
+        NumberAnimation {
+            duration: Theme.anim.defaultSpatial
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Theme.anim.expressiveDefaultSpatial
+        }
+    }
     // Wave/alarm gate for the window input mask + bar hover chaining: hangs sit
     // outside the pill, so clicks need their own region; `_hangHold` outlives it.
     readonly property bool hasBlinks: Object.keys(root.blinking).length > 0
@@ -115,7 +111,7 @@ Item {
             hangHoldTimer.restart();
         }
     }
-    readonly property bool stripExpanded: root.waveIdx >= 0 || root.hasBlinks || root._hangHold || root.specialOpen
+    readonly property bool stripExpanded: root.showIcons || root.waveT > 0 || root.hasBlinks || root._hangHold || root.specialOpen || root.specialT > 0
     readonly property bool stripHovered: stripHover.hovered
     // Px the buttons hang below the pill; Bar.qml extends the clip by this while
     // the wave is up.
@@ -127,6 +123,11 @@ Item {
     // button is invisible rather than short, and fades with its own collapse.
     function revealProgress(reveal, target) {
         return Math.max(0, Math.min(1, (reveal - root.hitHeight) / Math.max(1, target - root.hitHeight)));
+    }
+    // Shared wave phase: 0 at the centre's feet, 1 once the front has passed.
+    function waveLift(d) {
+        const x = Math.max(0, Math.min(1, (root.waveT * (root.count + 2) - d) / 2));
+        return x * x * (3 - 2 * x);
     }
 
     // Buttons idle at 50%; on reveal the focused one is 100% and each ring out loses half
@@ -213,50 +214,19 @@ Item {
         peekTimer.restart();
     }
 
-    // --- wave stepper ---
-    // waveIdx (outermost revealed) and hideIdx walk one step per waveDelay; re-entry rewinds hideIdx.
-    property int waveIdx: -1
-    property int hideIdx: -1
-    Timer {
-        id: waveTimer
-        interval: root.waveDelay
-        repeat: true
-        running: false
-        onTriggered: {
-            if (root.showIcons) {
-                if (root.hideIdx >= 0)
-                    root.hideIdx--;
-                else if (root.waveIdx < root.maxRings)
-                    root.waveIdx++;
-            } else if (root.hideIdx < root.waveIdx) {
-                root.hideIdx++;
-            }
-            const done = root.showIcons && root.waveIdx >= root.maxRings && root.hideIdx < 0;
-            const hiddenDone = !root.showIcons && root.hideIdx >= root.waveIdx;
-            if (done || hiddenDone)
-                waveTimer.stop();
-            // Fully retracted: clear the hover peak and hold the clip one more
-            // flight so the last tab finishes its fold.
-            if (hiddenDone) {
-                root.waveIdx = -1;
-                root.hideIdx = -1;
-                root.hoverAnchor = -1;
-                root._hangHold = true;
-                hangHoldTimer.restart();
-            }
+    // Fully retracted: clear the hover peak and hold the clip one more
+    // flight so the last tab finishes its fold.
+    function finishCollapse() {
+        if (!root.showIcons && root.waveT <= 0 && root._ready) {
+            root.hoverAnchor = -1;
+            root._hangHold = true;
+            hangHoldTimer.restart();
         }
     }
-    onShowIconsChanged: {
-        // Ring 0 shows/folds first, then the stepper walks the rest; mid-speed it
-        // keeps going from the current index.
-        if (root.showIcons) {
-            if (root.waveIdx < 0)
-                root.waveIdx = 0;
-        } else {
-            root.hideIdx = 0;
-        }
-        waveTimer.restart();
-    }
+    onWaveTChanged: root.finishCollapse()
+    // Sub-frame hover: showIcons can fall before waveT ever leaves 0, so the
+    // retraction check must also run on the way down, not only at waveT == 0.
+    onShowIconsChanged: root.finishCollapse()
 
     // Layout vs geometry: the Column sees only the collapsed strip, so the pill
     // never resizes; the hang lives on `strip` below (Bar.qml wires waveHitbox).
@@ -360,20 +330,11 @@ Item {
                 return d ? d.icon : WorkspaceIcons.emptyIcon;
             }
 
-            // Ring distance from the focus button; each ring out adds `waveStep`,
-            // capped at `maxRings`.
-            readonly property int ring: Math.min(root.maxRings, Math.abs(root.slotIndex(slot.wid) - root.focusIndex))
-            readonly property real targetH: root.expandedHeight - root.waveStep * slot.ring
-            // Stepper-driven: revealed at waveIdx, folded at hideIdx; only the size
-            // change animates, so reveal/collapse order can never invert.
-            property real reveal: slot.alerting ? slot.targetH : ((slot.ring <= root.waveIdx && slot.ring > root.hideIdx) ? slot.targetH : root.hitHeight)
-            Behavior on reveal {
-                NumberAnimation {
-                    duration: 250
-                    easing.type: Easing.OutBack
-                    easing.overshoot: 1.70158
-                }
-            }
+            // Continuous distance from the wave centre; each ring out adds `waveStep`.
+            readonly property real dist: Math.abs(root.slotIndex(slot.wid) - root.waveCenter)
+            readonly property real ringD: Math.min(root.maxRings, slot.dist)
+            readonly property real targetH: root.expandedHeight - root.waveStep * slot.ringD
+            readonly property real reveal: root.hitHeight + (slot.targetH - root.hitHeight) * (slot.alerting ? 1 : root.waveLift(slot.dist))
             readonly property real revealT: root.revealProgress(slot.reveal, slot.targetH)
 
             width: strip.normalW
@@ -389,33 +350,6 @@ Item {
                 anchors.bottom: root.topBar ? undefined : parent.bottom
                 clip: true
 
-                // Single fill past the flush line (never over a painted translucent
-                // region — that double-blends): flush at the pill, rounded at the far end.
-                Canvas {
-                    // AT the flush line, not revealBox y=0: the margin keeps the fill off
-                    // the pill so it never double-blends.
-                    anchors.left: parent.left
-                    anchors.top: root.topBar ? parent.top : undefined
-                    anchors.topMargin: root.topBar ? root.pillFlush : 0
-                    anchors.bottom: root.topBar ? undefined : parent.bottom
-                    anchors.bottomMargin: root.topBar ? 0 : root.pillFlush
-                    width: slot.width
-                    height: Math.max(0, slot.reveal - root.pillFlush)
-                    property color fill: Theme.surface
-                    onFillChanged: requestPaint()
-                    onWidthChanged: requestPaint()
-                    onHeightChanged: requestPaint()
-                    onVisibleChanged: {
-                        if (visible)
-                            requestPaint();
-                    }
-                    onPaint: {
-                        const ctx = getContext("2d");
-                        if (ctx)
-                            root.paintHangTab(ctx, width, height, fill);
-                    }
-                }
-
                 // Icon + line travel together off the pill's edge: the line leads at the far
                 // end and the icon trails it. A bottom bar mirrors the pair, so the line sits
                 // on the pill side and the icon drops below it.
@@ -424,14 +358,14 @@ Item {
                     anchors.right: parent.right
                     anchors.bottom: root.topBar ? parent.bottom : undefined
                     anchors.top: root.topBar ? undefined : parent.top
-                    height: slotIcon.height + root.iconSpacing + slotBar.height
+                    height: slotIcon.height + root.iconSpacing + root.barHeight
 
                     // The reveal box clips the icon while the wave runs; an alerting
                     // button shows it even collapsed (the blink drives opacity).
                     Item {
                         id: slotIcon
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: root.topBar ? 0 : slotBar.height + root.iconSpacing
+                        y: root.topBar ? 0 : root.barHeight + root.iconSpacing
                         width: slot.width
                         height: (root.showIcons || slot.alerting) ? root.iconSize : 0
 
@@ -439,39 +373,12 @@ Item {
                             anchors.centerIn: parent
                             text: slot.iconText
                             color: slot.alerting ? Theme.accent : slot.focused ? Theme.accent : slot.occupied ? Theme.fg : Theme.muted
-                            opacity: slot.revealT * (slot.alerting ? (root.blinkPhase ? 1.0 : 0.15) : root.showIcons ? root.revealOpacity(slot.ring) : root.idleOpacity)
+                            opacity: slot.revealT * (slot.alerting ? (root.blinkPhase ? 1.0 : 0.15) : root.showIcons ? root.revealOpacity(slot.ringD) : root.idleOpacity)
                             font.family: Theme.fontFamily
                             font.pixelSize: root.iconSize
                         }
                     }
 
-                    Rectangle {
-                        id: slotBar
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        y: root.topBar ? slotIcon.height + root.iconSpacing : 0
-                        width: slot.width
-                        height: root.barHeight
-                        radius: root.barHeight / 2
-                        color: slot.alerting ? Theme.accent : slot.focused ? Theme.accent : slot.occupied ? Theme.fg : Theme.muted
-                        opacity: slot.alerting ? (root.blinkPhase ? 1.0 : 0.15) : root.showIcons ? root.revealOpacity(slot.ring) : root.idleOpacity
-
-                        Behavior on color {
-                            ColorAnimation {
-                                duration: Theme.anim.defaultEffects
-                            }
-                        }
-                        Behavior on opacity {
-                            NumberAnimation {
-                                duration: Theme.anim.defaultEffects
-                            }
-                        }
-                        Behavior on width {
-                            NumberAnimation {
-                                duration: Theme.anim.small
-                                easing.type: Easing.OutCubic
-                            }
-                        }
-                    }
                 }
             }
 
@@ -488,6 +395,134 @@ Item {
                 onClicked: Hyprland.dispatch(`hl.dsp.focus({workspace=${slot.wid}})`)
                 onEntered: root.hoverAnchor = root.slotIndex(slot.wid)
             }
+        }
+    }
+
+    // One continuous wave line + hang fill under the Row: the contour through
+    // every slot centre, stroked in per-slot slices of a single path.
+    Canvas {
+        id: waveCanvas
+        x: root.edgeMargin
+        anchors.top: root.topBar ? parent.top : undefined
+        anchors.bottom: root.topBar ? undefined : parent.bottom
+        width: strip.width
+        height: root.expandedHeight
+        z: 0
+        property color fill: Theme.surface
+        property var paintInputs: [root.waveT, root.waveCenter, root.specialT, root.blinkPhase, root.focusedId, root.blinking, root.wsData, strip.normalW, strip.specialW, root.btnSpacing, root.barHeight, root.expandedHeight, root.hitHeight, root.pillFlush, root.topBar, root.count, root.waveStep, root.maxRings, root.idleOpacity, Theme.accent, Theme.fg, Theme.muted, Theme.radius, Theme.surface]
+        onFillChanged: requestPaint()
+        onPaintInputsChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+        onPaint: {
+            const ctx = getContext("2d");
+            if (!ctx || width <= 0 || height <= 0)
+                return;
+            ctx.reset();
+            const slots = [];
+            let sx = 0;
+            for (let k = 0; k < 11; k++) {
+                const isSpecial = k === 5;
+                const wid = isSpecial ? 0 : (k < 5 ? k + 1 : k);
+                const coord = isSpecial ? 5 : root.slotIndex(wid);
+                const w = isSpecial ? strip.specialW : strip.normalW;
+                const d = Math.abs(coord - root.waveCenter);
+                const ringD = Math.min(root.maxRings, d);
+                const targetH = root.expandedHeight - root.waveStep * ringD;
+                let revealH = root.hitHeight;
+                let color = Theme.accent;
+                let alpha = root.idleOpacity + (1.0 - root.idleOpacity) * root.waveT;
+                if (isSpecial) {
+                    revealH = root.hitHeight + (targetH - root.hitHeight) * Math.max(root.waveLift(d), root.specialT);
+                } else {
+                    const alerting = root.blinking[wid] !== undefined;
+                    const entry = root.wsData ? root.wsData[wid - 1] : null;
+                    const occupied = entry ? entry.occupied : false;
+                    revealH = root.hitHeight + (targetH - root.hitHeight) * (alerting ? 1 : root.waveLift(d));
+                    color = alerting || root.focusedId === wid ? Theme.accent : occupied ? Theme.fg : Theme.muted;
+                    if (alerting)
+                        alpha = root.blinkPhase ? 1.0 : 0.15;
+                }
+                slots.push({
+                    start: sx,
+                    width: w,
+                    end: sx + w + (k < 10 ? root.btnSpacing : 0),
+                    center: sx + w / 2,
+                    reveal: revealH,
+                    fillH: Math.max(root.pillFlush, revealH),
+                    color: color,
+                    alpha: alpha
+                });
+                sx += w + root.btnSpacing;
+            }
+            const lineY = h => root.topBar ? h - root.barHeight / 2 : height - h + root.barHeight / 2;
+            const fillY = h => root.topBar ? h : height - h;
+            const yAt = x => {
+                if (x <= slots[0].center)
+                    return lineY(slots[0].reveal);
+                if (x >= slots[10].center)
+                    return lineY(slots[10].reveal);
+                for (let i = 1; i < slots.length; i++) {
+                    if (x <= slots[i].center) {
+                        const a = slots[i - 1];
+                        const b = slots[i];
+                        const t = (x - a.center) / Math.max(1, b.center - a.center);
+                        return lineY(a.reveal) + (lineY(b.reveal) - lineY(a.reveal)) * t;
+                    }
+                }
+                return lineY(slots[10].reveal);
+            };
+            // Hang fill against the pill, flush line to contour, far corners rounded.
+            let maxFill = root.pillFlush;
+            for (const s of slots)
+                maxFill = Math.max(maxFill, s.fillH);
+            if (maxFill > root.pillFlush) {
+                const flushY = root.topBar ? root.pillFlush : height - root.pillFlush;
+                const r = Math.min(Theme.radius, (maxFill - root.pillFlush) / 2, width / 2);
+                const rL = Math.min(r, Math.max(0, slots[0].fillH - root.pillFlush) / 2);
+                const rR = Math.min(r, Math.max(0, slots[10].fillH - root.pillFlush) / 2);
+                const far0 = fillY(slots[0].fillH);
+                const farR = fillY(slots[10].fillH);
+                const dir = root.topBar ? -1 : 1;
+                ctx.fillStyle = fill;
+                ctx.beginPath();
+                ctx.moveTo(0, flushY);
+                ctx.lineTo(width, flushY);
+                ctx.lineTo(width, farR + dir * rR);
+                if (rR > 0)
+                    ctx.quadraticCurveTo(width, farR, width - rR, farR);
+                for (let i = slots.length - 1; i >= 0; i--)
+                    ctx.lineTo(slots[i].center, fillY(slots[i].fillH));
+                ctx.lineTo(rL, far0);
+                if (rL > 0)
+                    ctx.quadraticCurveTo(0, far0, 0, far0 + dir * rL);
+                ctx.closePath();
+                ctx.fill();
+            }
+            // One continuous contour, clipped to each slot's interval.
+            ctx.lineWidth = root.barHeight;
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+            for (const s of slots) {
+                if (s.width <= 0)
+                    continue;
+                ctx.save();
+                ctx.globalAlpha = s.alpha;
+                ctx.strokeStyle = s.color;
+                ctx.beginPath();
+                ctx.rect(s.start, 0, s.end - s.start, height);
+                ctx.clip();
+                ctx.beginPath();
+                ctx.moveTo(s.start, yAt(s.start));
+                for (const c of slots) {
+                    if (c.center > s.start && c.center < s.end)
+                        ctx.lineTo(c.center, lineY(c.reveal));
+                }
+                ctx.lineTo(s.end, yAt(s.end));
+                ctx.stroke();
+                ctx.restore();
+            }
+            ctx.globalAlpha = 1.0;
         }
     }
 
@@ -517,7 +552,7 @@ Item {
                 } else {
                     root.hoverPeek = false;
                     // Anchor stays while collapsing (clearing retargets every button
-                    // mid-flight, reads as lag); cleared silently on hiddenDone.
+                    // mid-flight, reads as lag); cleared when the collapse completes.
                 }
             }
         }
@@ -536,20 +571,12 @@ Item {
             width: strip.specialW
             height: strip.height
 
-            // Same wave as the slots at index 5; its bar is 1px taller, hence +1.
-            readonly property int ring: Math.min(root.maxRings, Math.abs(5 - root.focusIndex))
-            readonly property real targetH: root.expandedHeight - root.waveStep * specialSlot.ring + 1
-            readonly property bool open: root.specialOpen
-            // Open special overrides the wave: this tab hangs alone, the rest stays
-            // collapsed unless hover/switch unfolds it.
-            property real reveal: specialSlot.open ? specialSlot.targetH : ((specialSlot.ring <= root.waveIdx && specialSlot.ring > root.hideIdx) ? specialSlot.targetH : root.hitHeight)
-            Behavior on reveal {
-                NumberAnimation {
-                    duration: 250
-                    easing.type: Easing.OutBack
-                    easing.overshoot: 1.70158
-                }
-            }
+            // Same wave at coordinate 5, plus its own open phase: the tab hangs
+            // alone while the rest stays collapsed unless the wave unfolds it.
+            readonly property real dist: Math.abs(5 - root.waveCenter)
+            readonly property real ringD: Math.min(root.maxRings, specialSlot.dist)
+            readonly property real targetH: root.expandedHeight - root.waveStep * specialSlot.ringD
+            readonly property real reveal: root.hitHeight + (specialSlot.targetH - root.hitHeight) * Math.max(root.waveLift(specialSlot.dist), root.specialT)
             readonly property real revealT: root.revealProgress(specialSlot.reveal, specialSlot.targetH)
 
             Item {
@@ -560,43 +587,18 @@ Item {
                 anchors.bottom: root.topBar ? undefined : parent.bottom
                 clip: true
 
-                // Same single-fill hang tab as the normal slots.
-                Canvas {
-                    // Same flush offset as the normal-slot tab.
-                    anchors.left: parent.left
-                    anchors.top: root.topBar ? parent.top : undefined
-                    anchors.topMargin: root.topBar ? root.pillFlush : 0
-                    anchors.bottom: root.topBar ? undefined : parent.bottom
-                    anchors.bottomMargin: root.topBar ? 0 : root.pillFlush
-                    width: specialSlot.width
-                    height: Math.max(0, specialSlot.reveal - root.pillFlush)
-                    property color fill: Theme.surface
-                    onFillChanged: requestPaint()
-                    onWidthChanged: requestPaint()
-                    onHeightChanged: requestPaint()
-                    onVisibleChanged: {
-                        if (visible)
-                            requestPaint();
-                    }
-                    onPaint: {
-                        const ctx = getContext("2d");
-                        if (ctx)
-                            root.paintHangTab(ctx, width, height, fill);
-                    }
-                }
-
                 // Same mirrored pair as the normal slots: line on the pill side, icon beyond.
                 Item {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: root.topBar ? parent.bottom : undefined
                     anchors.top: root.topBar ? undefined : parent.top
-                    height: specialIcon.height + root.iconSpacing + specialBar.height
+                    height: specialIcon.height + root.iconSpacing + root.barHeight
 
                     Item {
                         id: specialIcon
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: root.topBar ? 0 : specialBar.height + root.iconSpacing
+                        y: root.topBar ? 0 : root.barHeight + root.iconSpacing
                         width: specialSlot.width
                         height: (root.showIcons || root.specialOpen) ? root.iconSize + 2 : 0
 
@@ -604,35 +606,12 @@ Item {
                             anchors.centerIn: parent
                             text: root.specialIconText
                             color: Theme.accent
-                            opacity: specialSlot.revealT * (root.showIcons ? root.revealOpacity(specialSlot.ring) : root.idleOpacity)
+                            opacity: specialSlot.revealT * (root.showIcons ? root.revealOpacity(specialSlot.ringD) : root.idleOpacity)
                             font.family: Theme.fontFamily
                             font.pixelSize: root.iconSize
                         }
                     }
 
-                    Rectangle {
-                        id: specialBar
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        y: root.topBar ? specialIcon.height + root.iconSpacing : 0
-                        width: specialSlot.width
-                        // Slightly taller bar so it pops against the grey normal slots.
-                        height: root.barHeight
-                        radius: (root.barHeight + 1) / 2
-                        color: Theme.accent
-                        opacity: root.showIcons ? root.revealOpacity(specialSlot.ring) : root.idleOpacity
-
-                        Behavior on opacity {
-                            NumberAnimation {
-                                duration: Theme.anim.defaultEffects
-                            }
-                        }
-                        Behavior on width {
-                            NumberAnimation {
-                                duration: Theme.anim.small
-                                easing.type: Easing.OutCubic
-                            }
-                        }
-                    }
                 }
             }
 
