@@ -43,9 +43,12 @@ Rectangle {
                     checked: index === root.currentIndex
                     outlined: modelData.name === root.highlightedName
                     outlineColor: Theme.accent
-                    // Selected cells sit on the raised plane, not on an accent outline.
-                    // Donations special red color to nudge users toward
-                    // the support widget (preserved from LeftIsland).
+                    // Donations gets a red plate so it reads apart from the rest of the rail;
+                    // selection keeps the shared active plate and accent border.
+                    idleBg: modelData.name === "Donations" ? Theme.dangerSurface : "transparent"
+                    idleFg: modelData.name === "Donations" ? Theme.criticalFg : Theme.fg
+                    activeBg: modelData.name === "Donations" ? Theme.dangerSurface : Theme.surfaceRaised
+                    activeFg: modelData.name === "Donations" ? Theme.criticalFg : Theme.accent
                     borderColor: modelData.name === "Donations" ? Theme.danger : Theme.accent
                     tooltipText: modelData.name === "Donations" ? "Click to open Donations\n<b>＼(o￣∇￣)／</b> — Support the project" : "Click to open " + (modelData.label !== undefined ? modelData.label : modelData.name)
                     onClicked: root.selected(index)
