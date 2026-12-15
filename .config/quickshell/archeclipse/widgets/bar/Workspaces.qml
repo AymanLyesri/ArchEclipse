@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell.Hyprland
 import qs.theme
 import qs.services
+import qs.widgets.shared
 
 // Bottom workspace strip: 10 bars, 5px tall, across the bar width; a switch,
 // hover or special-open expands it to show app icons (ring wave from focus).
@@ -61,6 +62,10 @@ Item {
     // Tallest button (ring 0, the focused one) — also the strip's own
     // expanded height, so the pill's bottom edge rests on it.
     readonly property real expandedHeight: root.floorHeight + root.waveStep * root.maxRings
+    // Overshoot headroom so the bounce peak is never clipped by the canvas,
+    // strip row or pill clip; rest geometry stays at expandedHeight.
+    readonly property real wavePeakFactor: 1.30
+    readonly property real waveExtent: root.hitHeight + (root.expandedHeight - root.hitHeight) * root.wavePeakFactor
 
     property bool expanded: false
     // Edge-latched hover peek: a HoverHandler fires on a fresh item under a still
@@ -96,6 +101,40 @@ Item {
             easing.bezierCurve: Theme.anim.expressiveDefaultSpatial
         }
     }
+    // Overshoot-settle multiplier: strip reveal peaks past rest, then rings
+    // down 0.93 -> 1.05 -> 1; one multiplier scales every slot together.
+    property real waveBounce: 1
+    SequentialAnimation {
+        id: bounceAnim
+        Anim {
+            target: root
+            property: "waveBounce"
+            to: root.wavePeakFactor
+            duration: Theme.anim.micro
+            easing.bezierCurve: Theme.anim.standard
+        }
+        Anim {
+            target: root
+            property: "waveBounce"
+            to: 0.93
+            duration: Theme.anim.small
+            easing.bezierCurve: Theme.anim.standard
+        }
+        Anim {
+            target: root
+            property: "waveBounce"
+            to: 1.05
+            duration: Theme.anim.micro
+            easing.bezierCurve: Theme.anim.standard
+        }
+        Anim {
+            target: root
+            property: "waveBounce"
+            to: 1.0
+            duration: Theme.anim.micro
+            easing.bezierCurve: Theme.anim.standard
+        }
+    }
     // Wave/alarm gate for the window input mask + bar hover chaining: hangs sit
     // outside the pill, so clicks need their own region; `_hangHold` outlives it.
     readonly property bool hasBlinks: Object.keys(root.blinking).length > 0
@@ -115,7 +154,7 @@ Item {
     readonly property bool stripHovered: stripHover.hovered
     // Px the buttons hang below the pill; Bar.qml extends the clip by this while
     // the wave is up.
-    readonly property real stripHang: root.expandedHeight - root.hitHeight
+    readonly property real stripHang: root.waveExtent - root.hitHeight
     // The strip Row spans the full wave extent below the pill — the mask
     // region item for the hanging buttons (root itself is only 6px tall).
     readonly property Item waveHitbox: strip
@@ -127,7 +166,7 @@ Item {
     // Shared wave phase: 0 at the centre's feet, 1 once the front has passed.
     function waveLift(d) {
         const x = Math.max(0, Math.min(1, (root.waveT * (root.count + 2) - d) / 2));
-        return x * x * (3 - 2 * x);
+        return x * x * (3 - 2 * x) * root.waveBounce;
     }
 
     // Buttons idle at 50%; on reveal the focused one is 100% and each ring out loses half
@@ -213,6 +252,14 @@ Item {
         root.expanded = true;
         peekTimer.restart();
     }
+    function kickBounce() {
+        if (Theme.anim.scale <= 0) {
+            bounceAnim.stop();
+            root.waveBounce = 1;
+            return;
+        }
+        bounceAnim.restart();
+    }
 
     // Fully retracted: clear the hover peak and hold the clip one more
     // flight so the last tab finishes its fold.
@@ -226,7 +273,15 @@ Item {
     onWaveTChanged: root.finishCollapse()
     // Sub-frame hover: showIcons can fall before waveT ever leaves 0, so the
     // retraction check must also run on the way down, not only at waveT == 0.
-    onShowIconsChanged: root.finishCollapse()
+    onShowIconsChanged: {
+        root.finishCollapse();
+        if (root.showIcons)
+            root.kickBounce();
+        else {
+            bounceAnim.stop();
+            root.waveBounce = 1;
+        }
+    }
 
     // Layout vs geometry: the Column sees only the collapsed strip, so the pill
     // never resizes; the hang lives on `strip` below (Bar.qml wires waveHitbox).
@@ -250,8 +305,11 @@ Item {
     onFocusedIdChanged: {
         // Entering special is not a numbered switch: only the special tab hangs;
         // leaving it lands on a real workspace and peeks normally.
-        if (!root.specialFocusedHere)
+        if (!root.specialFocusedHere) {
             root.requestExpand();
+            if (root.showIcons)
+                root.kickBounce();
+        }
         // A real switch re-peaks the wave even while the mouse leaves: clearing
         // here is one coherent retarget, not the old double animation.
         root.hoverAnchor = -1;
@@ -373,6 +431,8 @@ Item {
                             anchors.centerIn: parent
                             text: slot.iconText
                             color: slot.alerting ? Theme.accent : slot.focused ? Theme.accent : slot.occupied ? Theme.fg : Theme.muted
+                            transformOrigin: Item.Center
+                            scale: root.showIcons ? 1 + (root.waveBounce - 1) * 0.55 : 1
                             opacity: slot.revealT * (slot.alerting ? (root.blinkPhase ? 1.0 : 0.15) : root.showIcons ? root.revealOpacity(slot.ringD) : root.idleOpacity)
                             font.family: Theme.fontFamily
                             font.pixelSize: root.iconSize
@@ -406,10 +466,10 @@ Item {
         anchors.top: root.topBar ? parent.top : undefined
         anchors.bottom: root.topBar ? undefined : parent.bottom
         width: strip.width
-        height: root.expandedHeight
+        height: root.waveExtent
         z: 0
         property color fill: Theme.surface
-        property var paintInputs: [root.waveT, root.waveCenter, root.specialT, root.blinkPhase, root.focusedId, root.blinking, root.wsData, strip.normalW, strip.specialW, root.btnSpacing, root.barHeight, root.expandedHeight, root.hitHeight, root.pillFlush, root.topBar, root.count, root.waveStep, root.maxRings, root.idleOpacity, Theme.accent, Theme.fg, Theme.muted, Theme.radius, Theme.surface]
+        property var paintInputs: [root.waveT, root.waveCenter, root.specialT, root.waveBounce, root.blinkPhase, root.focusedId, root.blinking, root.wsData, strip.normalW, strip.specialW, root.btnSpacing, root.barHeight, root.expandedHeight, root.hitHeight, root.pillFlush, root.topBar, root.count, root.waveStep, root.maxRings, root.idleOpacity, Theme.accent, Theme.fg, Theme.muted, Theme.radius, Theme.surface]
         onFillChanged: requestPaint()
         onPaintInputsChanged: requestPaint()
         onWidthChanged: requestPaint()
@@ -568,7 +628,7 @@ Item {
         anchors.leftMargin: root.edgeMargin
         anchors.right: parent.right
         anchors.rightMargin: root.edgeMargin
-        height: root.expandedHeight
+        height: root.waveExtent
         spacing: root.btnSpacing
         z: root.topBar ? 0 : 1
 
@@ -637,6 +697,8 @@ Item {
                             anchors.centerIn: parent
                             text: root.specialIconText
                             color: Theme.accent
+                            transformOrigin: Item.Center
+                            scale: root.showIcons ? 1 + (root.waveBounce - 1) * 0.55 : 1
                             opacity: specialSlot.revealT * (root.showIcons ? root.revealOpacity(specialSlot.ringD) : root.idleOpacity)
                             font.family: Theme.fontFamily
                             font.pixelSize: root.iconSize
