@@ -45,6 +45,27 @@ function wouldGrant(row) {
     (row.provider === "kofi" || row.provider === "nowpayments")
   );
 }
+// Mirrors auto_link_kofi_payment trigger condition.
+function autoLinkUserId(row, users) {
+  if (row.provider !== "kofi" || row.status !== "finished") return null;
+  if (row.user_id != null || row.donor_email == null) return null;
+  const match = (users ?? []).find(
+    (u) =>
+      u.email != null &&
+      u.email_confirmed_at != null &&
+      String(u.email).toLowerCase() === String(row.donor_email).toLowerCase(),
+  );
+  return match ? match.id : null;
+}
+// Mirrors link_kofi_payments_on_email_confirm trigger predicate for one auth user.
+function confirmLinkUserId(row, user) {
+  if (row.provider !== "kofi" || row.status !== "finished") return null;
+  if (row.user_id != null || row.donor_email == null) return null;
+  if (user.email == null || user.email_confirmed_at == null) return null;
+  return String(user.email).toLowerCase() === String(row.donor_email).toLowerCase()
+    ? user.id
+    : null;
+}
 
 describe("NOWPayments IPN signature (documented algorithm)", () => {
   it("matches the HMAC-SHA512 primitive (node + python agree)", () => {
@@ -135,6 +156,65 @@ describe("Ko-fi event gating", () => {
   });
 });
 
+describe("Ko-fi email auto-link", () => {
+  const users = [
+    { id: "u-verified", email: "Donor@Example.com", email_confirmed_at: "2026-01-01T00:00:00Z" },
+    { id: "u-unverified", email: "unverified@example.com", email_confirmed_at: null },
+    { id: "u-other", email: "other@example.com", email_confirmed_at: "2026-01-01T00:00:00Z" },
+  ];
+  const row = { provider: "kofi", status: "finished", user_id: null, donor_email: "donor@example.com" };
+  it("links a confirmed email case-insensitively and the grant trigger then fires", () => {
+    const userId = autoLinkUserId(row, users);
+    assert.equal(userId, "u-verified");
+    assert.equal(wouldGrant({ ...row, user_id: userId }), true);
+  });
+  it("ignores unverified auth users", () => {
+    assert.equal(autoLinkUserId({ ...row, donor_email: "unverified@example.com" }, users), null);
+  });
+  it("ignores an email mismatch", () => {
+    assert.equal(autoLinkUserId({ ...row, donor_email: "nobody@example.com" }, users), null);
+  });
+  it("ignores non-Ko-fi rows", () => {
+    assert.equal(autoLinkUserId({ ...row, provider: "nowpayments" }, users), null);
+  });
+  it("ignores non-finished rows", () => {
+    assert.equal(autoLinkUserId({ ...row, status: "pending" }, users), null);
+  });
+  it("keeps an existing user_id (never overwritten)", () => {
+    assert.equal(autoLinkUserId({ ...row, user_id: "u-existing" }, users), null);
+  });
+  it("ignores rows without a donor email", () => {
+    assert.equal(autoLinkUserId({ ...row, donor_email: null }, users), null);
+  });
+  it("ignores a confirmed auth user with no email", () => {
+    const noEmail = [{ id: "u-noemail", email: null, email_confirmed_at: "2026-01-01T00:00:00Z" }];
+    assert.equal(autoLinkUserId({ ...row, donor_email: "" }, noEmail), null);
+  });
+  it("confirm path links a confirmed email case-insensitively and the grant trigger then fires", () => {
+    const userId = confirmLinkUserId(row, users[0]);
+    assert.equal(userId, "u-verified");
+    assert.equal(wouldGrant({ ...row, user_id: userId }), true);
+  });
+  it("confirm path ignores unverified auth users", () => {
+    assert.equal(confirmLinkUserId({ ...row, donor_email: "unverified@example.com" }, users[1]), null);
+  });
+  it("confirm path ignores an email mismatch", () => {
+    assert.equal(confirmLinkUserId({ ...row, donor_email: "nobody@example.com" }, users[0]), null);
+  });
+  it("confirm path ignores non-Ko-fi rows", () => {
+    assert.equal(confirmLinkUserId({ ...row, provider: "nowpayments" }, users[0]), null);
+  });
+  it("confirm path ignores non-finished rows", () => {
+    assert.equal(confirmLinkUserId({ ...row, status: "pending" }, users[0]), null);
+  });
+  it("confirm path keeps an existing user_id (never overwritten)", () => {
+    assert.equal(confirmLinkUserId({ ...row, user_id: "u-existing" }, users[0]), null);
+  });
+  it("confirm path ignores rows without a donor email", () => {
+    assert.equal(confirmLinkUserId({ ...row, donor_email: null }, users[0]), null);
+  });
+});
+
 describe("repo files stay in sync with tested logic", () => {
   const read = (p) => fs.readFileSync(path.join(fnDir, p), "utf8");
   it("webhook-nowpayments contains the documented signing recipe", () => {
@@ -191,5 +271,26 @@ describe("repo files stay in sync with tested logic", () => {
     }
     // No direct supporters INSERT policy for end users (only trigger/service_role).
     assert.ok(!/CREATE POLICY[^;]*ON public\.supporters/s.test(sql));
+  });
+  it("kofi email auto-link migration defines both triggers, guard and hardening", () => {
+    const sql = read("../migrations/20260910000001_kofi_email_autolink.sql");
+    for (const needle of [
+      "BEFORE INSERT ON public.supporter_payments",
+      "ON auth.users",
+      "email_confirmed_at IS NOT NULL",
+      "lower(donor_email) = lower(",
+      "provider = 'kofi'",
+      "user_id IS NULL",
+      "UPDATE public.supporter_payments",
+      "SECURITY DEFINER",
+      "SET search_path",
+      "REVOKE ALL ON FUNCTION public.auto_link_kofi_payment",
+      "REVOKE ALL ON FUNCTION public.link_kofi_payments_on_email_confirm",
+      "AFTER INSERT OR UPDATE OF email, email_confirmed_at ON auth.users",
+      "IF NEW.email_confirmed_at IS NOT NULL AND NEW.email IS NOT NULL",
+      "SET user_id = NEW.id",
+    ]) {
+      assert.ok(sql.includes(needle), `migration missing: ${needle}`);
+    }
   });
 });
