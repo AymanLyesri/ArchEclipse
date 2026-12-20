@@ -28,8 +28,12 @@ end
 
 local function is_on_gaming_workspace(window)
     local workspace = window.workspace
-    -- The Lua binding may hand down {id, name} or the bare number/name string.
-    local id = type(workspace) == "table" and (workspace.id or workspace.name) or workspace
+    -- The Lua binding hands down an HL.Workspace userdata, a {id, name} table
+    -- or a bare number/name string; unwrap .id/.name before comparing.
+    local id = workspace
+    if type(workspace) == "table" or type(workspace) == "userdata" then
+        id = workspace.id or workspace.name
+    end
 
     return tonumber(id) == gaming_workspace
 end

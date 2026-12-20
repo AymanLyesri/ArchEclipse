@@ -35,24 +35,17 @@ precmd() {
 }
 
 _coloreclipse_watch_colors() {
-    local sequences="$HOME/.cache/coloreclipse/sequences"
-    local last_mtime="" mtime
-
-    # exit when the parent shell dies, else disowned forks leak as orphans
-    while kill -0 $PPID 2>/dev/null && [[ -r "$sequences" ]]; do
-        zmodload -F zsh/stat b:zstat 2>/dev/null || return
-        mtime=$(zstat -L +mtime -- "$sequences" 2>/dev/null) || return
-        if [[ -n "$last_mtime" && "$mtime" != "$last_mtime" ]]; then
-            command cat "$sequences"
-        fi
-        last_mtime="$mtime"
-        sleep 0.2
-    done
+    local before="$_COLORECLIPSE_COLOR_MTIME"
+    _coloreclipse_refresh_colors
+    if [[ "$_COLORECLIPSE_COLOR_MTIME" != "$before" ]]; then
+        zle && zle reset-prompt
+    fi
+    zmodload zsh/sched 2>/dev/null && sched +2 _coloreclipse_watch_colors
 }
 
 if [[ -o interactive && -t 1 && -z "${_COLORECLIPSE_WATCHER_STARTED-}" ]]; then
     typeset -g _COLORECLIPSE_WATCHER_STARTED=1
-    _coloreclipse_watch_colors &!
+    _coloreclipse_watch_colors
 fi
 
 # Aliase functions
