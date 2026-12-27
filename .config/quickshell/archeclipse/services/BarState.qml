@@ -110,6 +110,7 @@ Singleton {
 
     // Volume pulse tracking
     property real _lastVolume: 0
+    property bool _lastMuted: false
     property bool _volumeFirstRender: true
     property int volumeEvents: 0
     property string lastVolumeMonitor: ""
@@ -215,6 +216,22 @@ Singleton {
         }
         root._volumeWired = true;
         root._lastVolume = sink.audio.volume ?? 0;
+        root._lastMuted = sink.audio.muted ?? false;
+        sink.audio.mutedChanged.connect(() => {
+            if (!sink.audio)
+                return;
+            const muted = sink.audio.muted ?? false;
+            if (muted === root._lastMuted)
+                return;
+            root._lastMuted = muted;
+            const monitor = root.volumeTargetMonitor || Registry.monitorName;
+            root.lastVolumeMonitor = monitor;
+            root._volumeTargetTimer.stop();
+            root.volumeTargetMonitor = "";
+            root.volumeEvents++;
+            if (!root.isPersistent("volume", monitor))
+                root.activate("volume", 2500, monitor);
+        });
         sink.audio.volumesChanged.connect(() => {
             if (!sink.audio)
                 return;

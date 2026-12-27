@@ -25,6 +25,8 @@ Rectangle {
         objects: [sink]
     }
 
+    readonly property bool muted: sink?.audio?.muted ?? false
+
     readonly property real vol: {
         if (!sink?.audio)
             return 0;
@@ -73,14 +75,14 @@ Rectangle {
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: VolumeWatcher.volumeIcon
-                    color: Theme.fg
+                    color: root.muted ? Theme.muted : Theme.fg
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSizeLarge
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: Math.round(root.vol * 100) + "%"
-                    color: Theme.fg
+                    color: root.muted ? Theme.muted : Theme.fg
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSize
                     font.preferShaping: false

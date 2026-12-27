@@ -5,8 +5,8 @@ import Quickshell.Io
 import Quickshell.Services.UPower
 import qs.theme
 
-// Battery icon + % (hidden with no battery); click opens the power-profiles popover
-// (`powerprofilesctl list` + set). Tooltip shows "Battery: % \nProfile: X".
+// Battery icon + % (hidden with no battery); click opens a popover showing
+// UPower remaining/charging time and the power-profilesctl selector.
 Rectangle {
     id: root
     width: visible ? content.width + Theme.barCellPad * 2 : 0
@@ -16,7 +16,43 @@ Rectangle {
 
     readonly property real pct: UPower.displayDevice?.percentage ?? 1
     readonly property bool present: UPower.displayDevice?.isLaptopBattery ?? false
+    readonly property int batState: UPower.displayDevice?.state ?? UPowerDeviceState.Unknown
+    readonly property int timeToEmpty: Math.round(UPower.displayDevice?.timeToEmpty ?? 0)
+    readonly property int timeToFull: Math.round(UPower.displayDevice?.timeToFull ?? 0)
     visible: present
+
+    function formatDuration(secs) {
+        if (!secs || secs <= 0)
+            return "";
+        const totalMin = Math.round(secs / 60);
+        if (totalMin < 1)
+            return "< 1m";
+        const h = Math.floor(totalMin / 60);
+        const m = totalMin % 60;
+        if (h > 0 && m > 0)
+            return h + "h " + m + "m";
+        if (h > 0)
+            return h + "h";
+        return m + "m";
+    }
+
+    readonly property string timeSummary: {
+        if (root.batState === UPowerDeviceState.Discharging) {
+            const t = root.formatDuration(root.timeToEmpty);
+            return t ? (t + " remaining") : "Discharging";
+        }
+        if (root.batState === UPowerDeviceState.Charging) {
+            const t = root.formatDuration(root.timeToFull);
+            return t ? (t + " until full") : "Charging";
+        }
+        if (root.batState === UPowerDeviceState.FullyCharged)
+            return "Fully charged";
+        if (root.batState === UPowerDeviceState.PendingCharge)
+            return "Plugged in";
+        if (root.batState === UPowerDeviceState.PendingDischarge)
+            return "Discharging";
+        return "Battery status unavailable";
+    }
 
     // ---- power profiles (port of AstalPowerProfiles: profiles list + active) ----
     property var profiles: []                 // ["performance", "balanced", ...]
@@ -25,6 +61,7 @@ Rectangle {
 
     function refreshProfiles() {
         profilesProc.startedOnce = true;
+        profilesProc.running = true;
         activeProc.running = true;
     }
 
@@ -77,12 +114,12 @@ Rectangle {
         id: hover
     }
 
-    // ---- popover with profiles ----
+    // Popover shows UPower remaining/charging time plus power-profilesctl selector.
     Popup {
         id: batteryPop
         x: 0
         y: parent.height + 6
-        width: 176
+        width: 210
         padding: Theme.pad
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         background: Rectangle {
@@ -91,8 +128,25 @@ Rectangle {
         }
 
         Column {
-            spacing: Theme.spacing
+            spacing: Theme.spaceSm
             width: parent.width
+
+            Text {
+                width: parent.width
+                text: root.timeSummary
+                color: Theme.fg
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeSmall
+                elide: Text.ElideRight
+            }
+
+            Rectangle {
+                visible: root.profiles.length > 0
+                width: parent.width
+                height: 1
+                color: Theme.surfaceRaised
+            }
+
             Repeater {
                 model: root.profiles
                 delegate: Rectangle {
@@ -102,7 +156,7 @@ Rectangle {
                     color: ma.containsMouse ? Theme.surfaceHover : "transparent"
                     Text {
                         anchors.left: parent.left
-                        anchors.leftMargin: 10
+                        anchors.leftMargin: Theme.pad
                         anchors.verticalCenter: parent.verticalCenter
                         text: modelData + (modelData === root.activeProfile ? "  •" : "")
                         color: modelData === root.activeProfile ? Theme.accent : Theme.fg

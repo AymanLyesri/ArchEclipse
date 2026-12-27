@@ -20,15 +20,15 @@ QtObject {
         return isNaN(v) || v < 0 ? 0 : (v > 1 ? 1 : v);
     }
 
-    readonly property PwNode controlSink: Pipewire.defaultAudioSink
+    readonly property bool muted: root.sink?.audio?.muted ?? false
+
     readonly property string volumeIcon: {
-        const vol = controlSink?.audio?.volume ?? 0;
-        if (vol <= 0)
-            return Icons.volumeMuted; // muted (󰑖)
-        if (vol < 0.33)
-            return Icons.volumeLow; // low (󰑘)
-        if (vol < 0.66)
-            return Icons.volumeMedium; // medium (󰑗)
-        return Icons.volumeHigh; // high (󰑙)
+        if (root.muted || root.volume <= 0)
+            return Icons.volumeMuted;
+        if (root.volume < 0.33)
+            return Icons.volumeLow;
+        if (root.volume < 0.66)
+            return Icons.volumeMedium;
+        return Icons.volumeHigh;
     }
 }
