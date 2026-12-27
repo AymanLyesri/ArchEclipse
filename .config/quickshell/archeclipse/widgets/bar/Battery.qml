@@ -17,6 +17,10 @@ Rectangle {
     readonly property int batState: UPower.displayDevice?.state ?? UPowerDeviceState.Unknown
     readonly property int timeToEmpty: Math.round(UPower.displayDevice?.timeToEmpty ?? 0)
     readonly property int timeToFull: Math.round(UPower.displayDevice?.timeToFull ?? 0)
+    readonly property bool isProtected:
+        (root.batState === UPowerDeviceState.Charging && root.timeToFull <= 0) ||
+        (root.batState === UPowerDeviceState.FullyCharged && root.pct < 0.99) ||
+        root.batState === UPowerDeviceState.PendingCharge
     readonly property bool popHovered: hover.hovered || popHover.hovered
     visible: present
 
@@ -129,8 +133,9 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             text: {
                 const p = root.pct;
-                const charging = root.batState === UPowerDeviceState.Charging;
-                if (charging)
+                if (root.isProtected)
+                    return Icons.batteryProtected;
+                if (root.batState === UPowerDeviceState.Charging)
                     return Icons.batteryCharging;
                 return p > 0.9 ? Icons.batteryFull : p > 0.7 ? Icons.batteryHigh : p > 0.5 ? Icons.batteryMedium : p > 0.25 ? Icons.batteryLow : Icons.batteryEmpty;
             }

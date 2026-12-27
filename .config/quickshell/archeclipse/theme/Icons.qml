@@ -139,6 +139,7 @@ QtObject {
     readonly property string moon: "\uF186"
     readonly property string lightbulb: "\uF0EB"
     readonly property string batteryCharging: "\uF0E7"
+    readonly property string batteryProtected: "\u{F179C}"
     readonly property string batteryFull: "\uF240"
     readonly property string batteryHigh: "\uF241"
     readonly property string batteryMedium: "\uF242"
