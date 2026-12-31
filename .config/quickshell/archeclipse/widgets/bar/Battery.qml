@@ -1,12 +1,10 @@
 import QtQuick
 import QtQuick.Controls
-import Quickshell
-import Quickshell.Io
 import Quickshell.Services.UPower
 import qs.theme
 
-// Battery icon + % (hidden with no battery); click opens the power-profiles popover
-// (`powerprofilesctl list` + set). Tooltip shows "Battery: % \nProfile: X".
+// Battery icon + % (hidden with no battery); click opens a popover showing
+// UPower remaining/charging time and auto-closes 2s after hover leaves.
 Rectangle {
     id: root
     width: visible ? content.width + Theme.barCellPad * 2 : 0
@@ -16,108 +14,97 @@ Rectangle {
 
     readonly property real pct: UPower.displayDevice?.percentage ?? 1
     readonly property bool present: UPower.displayDevice?.isLaptopBattery ?? false
+    readonly property int batState: UPower.displayDevice?.state ?? UPowerDeviceState.Unknown
+    readonly property int timeToEmpty: Math.round(UPower.displayDevice?.timeToEmpty ?? 0)
+    readonly property int timeToFull: Math.round(UPower.displayDevice?.timeToFull ?? 0)
+    readonly property bool isProtected:
+        (root.batState === UPowerDeviceState.Charging && root.timeToFull <= 0) ||
+        (root.batState === UPowerDeviceState.FullyCharged && root.pct < 0.99) ||
+        root.batState === UPowerDeviceState.PendingCharge
+    readonly property bool popHovered: hover.hovered || popHover.hovered
     visible: present
 
-    // ---- power profiles (port of AstalPowerProfiles: profiles list + active) ----
-    property var profiles: []                 // ["performance", "balanced", ...]
-    property string activeProfile: ""
-    property bool profilesLoaded: false
-
-    function refreshProfiles() {
-        profilesProc.startedOnce = true;
-        activeProc.running = true;
+    function formatDuration(secs) {
+        if (!secs || secs <= 0)
+            return "";
+        const totalMin = Math.round(secs / 60);
+        if (totalMin < 1)
+            return "< 1m";
+        const h = Math.floor(totalMin / 60);
+        const m = totalMin % 60;
+        if (h > 0 && m > 0)
+            return h + "h " + m + "m";
+        if (h > 0)
+            return h + "h";
+        return m + "m";
     }
 
-    function setProfile(profile) {
-        setProc.command = ["powerprofilesctl", "set", profile];
-        setProc.running = true;
-        batteryPop.close();
+    // UPower reports timeToFull == 0 while plugged in at a firmware charge cap.
+    readonly property string timeSummary: {
+        if (root.batState === UPowerDeviceState.Discharging) {
+            const t = root.formatDuration(root.timeToEmpty);
+            return t ? (t + " remaining") : "Discharging";
+        }
+        if (root.batState === UPowerDeviceState.Charging) {
+            const t = root.formatDuration(root.timeToFull);
+            if (t)
+                return t + " until full";
+            return root.pct < 0.99 ? "Protected (charging paused)" : "Fully charged (protected)";
+        }
+        if (root.batState === UPowerDeviceState.FullyCharged)
+            return root.pct < 0.99 ? "Fully charged (protected)" : "Fully charged";
+        if (root.batState === UPowerDeviceState.PendingCharge)
+            return "Plugged in (protected)";
+        if (root.batState === UPowerDeviceState.PendingDischarge)
+            return "Discharging";
+        return "Battery status unavailable";
     }
 
-    // parse "powerprofilesctl list" output: "* balanced:" (active) / "  performance:"
-    Process {
-        id: profilesProc
-        property bool startedOnce: false
-        command: ["bash", "-c", "powerprofilesctl list 2>/dev/null || true"]
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const raw = profilesProc.stdout.text.split("\n");
-                const profs = [];
-                for (const line of raw) {
-                    const m = line.match(/^\*?\s*(.+):\s*$/);
-                    if (m)
-                        profs.push(m[1].trim());
-                }
-                root.profiles = profs;
-                root.profilesLoaded = true;
-            }
-        }
-        onExited: {
-            if (!profilesProc.startedOnce)
-                profilesProc.running = false;
-        }
+    onPopHoveredChanged: {
+        if (root.popHovered)
+            closeTimer.stop();
+        else if (batteryPop.visible)
+            closeTimer.restart();
     }
-    Process {
-        id: activeProc
-        command: ["bash", "-c", "powerprofilesctl get 2>/dev/null || true"]
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: root.activeProfile = activeProc.stdout.text.trim()
-        }
-    }
-    Process {
-        id: setProc
-        command: []
-        stdout: StdioCollector {}
-        onExited: refreshProfiles()
+
+    Timer {
+        id: closeTimer
+        interval: 2000
+        repeat: false
+        onTriggered: batteryPop.close()
     }
 
     HoverHandler {
         id: hover
     }
 
-    // ---- popover with profiles ----
     Popup {
         id: batteryPop
         x: 0
         y: parent.height + 6
-        width: 176
+        width: Math.max(176, summaryText.implicitWidth + Theme.pad * 2)
         padding: Theme.pad
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        onClosed: closeTimer.stop()
         background: Rectangle {
             color: Theme.surface
             radius: Theme.radius
         }
 
-        Column {
-            spacing: Theme.spacing
-            width: parent.width
-            Repeater {
-                model: root.profiles
-                delegate: Rectangle {
-                    width: parent.width
-                    height: 30
-                    radius: Theme.radius
-                    color: ma.containsMouse ? Theme.surfaceHover : "transparent"
-                    Text {
-                        anchors.left: parent.left
-                        anchors.leftMargin: 10
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: modelData + (modelData === root.activeProfile ? "  •" : "")
-                        color: modelData === root.activeProfile ? Theme.accent : Theme.fg
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSize
-                        font.bold: modelData === root.activeProfile
-                    }
-                    MouseArea {
-                        id: ma
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.setProfile(modelData)
-                    }
-                }
+        contentItem: Item {
+            implicitWidth: summaryText.implicitWidth
+            implicitHeight: summaryText.implicitHeight
+
+            HoverHandler {
+                id: popHover
+            }
+
+            Text {
+                id: summaryText
+                text: root.timeSummary
+                color: Theme.fg
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeSmall
             }
         }
     }
@@ -128,9 +115,13 @@ Rectangle {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: {
-            if (!root.profilesLoaded)
-                root.refreshProfiles();
-            batteryPop.open();
+            if (batteryPop.visible) {
+                batteryPop.close();
+            } else {
+                batteryPop.open();
+                if (!root.popHovered)
+                    closeTimer.restart();
+            }
         }
     }
 
@@ -142,8 +133,9 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             text: {
                 const p = root.pct;
-                const charging = UPower.displayDevice?.state === UPowerDeviceState.Charging;
-                if (charging)
+                if (root.isProtected)
+                    return Icons.batteryProtected;
+                if (root.batState === UPowerDeviceState.Charging)
                     return Icons.batteryCharging;
                 return p > 0.9 ? Icons.batteryFull : p > 0.7 ? Icons.batteryHigh : p > 0.5 ? Icons.batteryMedium : p > 0.25 ? Icons.batteryLow : Icons.batteryEmpty;
             }
