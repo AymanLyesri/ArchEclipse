@@ -307,17 +307,32 @@ fn nvidia_present() -> bool {
     false
 }
 
+fn device_awake(base: &str) -> bool {
+    let rt = read_file(&format!("{}/power/runtime_status", base));
+    rt.as_deref().map(str::trim) != Some("suspended")
+}
+
 fn sysfs_cards() -> Vec<u32> {
     let mut cards = Vec::new();
-    for i in 0..8u32 {
-        if cards.len() >= MAX_GPUS {
-            break;
+    let Ok(entries) = fs::read_dir("/sys/class/drm") else {
+        return cards;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(s) = name.to_str() else { continue };
+        // Match `cardN` only (skip connector entries like `card0-eDP-1`).
+        let Some(num_str) = s.strip_prefix("card") else { continue };
+        if num_str.is_empty() || !num_str.bytes().all(|b| b.is_ascii_digit()) {
+            continue;
         }
-        let path = format!("/sys/class/drm/card{}/device/gpu_busy_percent", i);
+        let Ok(idx) = num_str.parse::<u32>() else { continue };
+        let path = format!("/sys/class/drm/card{}/device/gpu_busy_percent", idx);
         if fs::metadata(&path).is_ok() {
-            cards.push(i);
+            cards.push(idx);
         }
     }
+    cards.sort_unstable();
+    cards.truncate(MAX_GPUS);
     cards
 }
 
@@ -348,6 +363,39 @@ fn shorten_gpu_label(label: &str) -> String {
         }
     }
     s
+}
+
+fn nvidia_active() -> bool {
+    let Ok(entries) = fs::read_dir("/sys/bus/pci/devices") else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        let base = entry.path();
+        if read_file(&format!("{}/vendor", base.display())).as_deref().map(str::trim) != Some("0x10de") {
+            continue;
+        }
+        if !read_file(&format!("{}/class", base.display()))
+            .as_deref()
+            .map(str::trim)
+            .unwrap_or("")
+            .starts_with("0x03")
+        {
+            continue;
+        }
+        // Only query nvidia-smi when nvidia is bound and awake (skips D3cold/unbound GPUs).
+        let bound_to_nvidia = fs::read_link(base.join("driver"))
+            .ok()
+            .and_then(|p| p.file_name().map(|n| n == "nvidia"))
+            .unwrap_or(false);
+        if !bound_to_nvidia {
+            continue;
+        }
+        if !device_awake(&base.to_string_lossy()) {
+            continue;
+        }
+        return true;
+    }
+    false
 }
 
 fn collect_nvidia(gpus: &mut Vec<GpuInfo>) {
@@ -401,18 +449,34 @@ fn gpu_temp_sysfs(card: u32) -> Option<f64> {
 }
 
 fn collect_sysfs(gpus: &mut Vec<GpuInfo>, cards: &[u32]) {
+    let amd_count = cards
+        .iter()
+        .filter(|&&c| matches!(uevent_driver(c).as_deref(), Some("amdgpu") | Some("radeon")))
+        .count();
     for &card in cards {
         if gpus.len() >= MAX_GPUS {
             break;
         }
+        let base = format!("/sys/class/drm/card{}/device", card);
+        let driver = uevent_driver(card).unwrap_or_else(|| "unknown".to_string());
+        // Skip NVIDIA cards here (handled by collect_nvidia) and D3cold/suspended GPUs.
+        if driver == "nvidia" || !device_awake(&base) {
+            continue;
+        }
         let mut g = GpuInfo::default();
-        g.driver = uevent_driver(card).unwrap_or_else(|| "unknown".to_string());
-        g.label = match g.driver.as_str() {
+        g.label = match driver.as_str() {
+            "amdgpu" | "radeon" if amd_count > 1 => {
+                match read_file(&format!("{}/boot_vga", base)).as_deref().map(str::trim) {
+                    Some("1") => "AMD iGPU".to_string(),
+                    Some("0") => "AMD dGPU".to_string(),
+                    _ => "AMD GPU".to_string(),
+                }
+            }
             "amdgpu" | "radeon" => "AMD GPU".to_string(),
             "i915" | "xe" => "Intel GPU".to_string(),
             _ => "GPU".to_string(),
         };
-        let base = format!("/sys/class/drm/card{}/device", card);
+        g.driver = driver;
         g.load = read_f64(&format!("{}/gpu_busy_percent", base));
         g.mem_used_gb = read_f64(&format!("{}/mem_info_vram_used", base)).map(|v| v / 1024.0 / 1024.0 / 1024.0);
         g.mem_total_gb = read_f64(&format!("{}/mem_info_vram_total", base)).map(|v| v / 1024.0 / 1024.0 / 1024.0);
@@ -459,7 +523,7 @@ fn print_sys(old: CpuStat, new: CpuStat, label: &str, has_nvidia: bool, cards: &
     let temp = cpu_temp_c();
     let (ram_total, ram_used, ram_free, ram_usage) = ram_info();
     let mut gpus = Vec::new();
-    if has_nvidia {
+    if has_nvidia && nvidia_active() {
         collect_nvidia(&mut gpus);
     }
     collect_sysfs(&mut gpus, cards);
